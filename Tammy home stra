@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>物品购入&丢弃记录</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+body{padding:12px;background:#f5f7fa;font-size:15px;-webkit-tap-highlight-color:transparent;}
+.container{max-width:1100px;margin:0 auto;}
+h2{font-size:20px;margin-bottom:14px;color:#222;}
+h3{font-size:16px;margin-bottom:10px;color:#333;}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,0.06);} 
+.form-row{display:grid;gap:10px;margin-bottom:10px;}
+@media(min-width:600px){.form-row{grid-template-columns:1fr 1fr 1fr;}}
+input,select,textarea{width:100%;padding:11px 10px;border:1px solid #ddd;border-radius:8px;font-size:15px;-webkit-appearance:none;appearance:none;}
+textarea{resize:none;height:60px;}
+label{display:block;font-size:13px;color:#666;margin-bottom:4px;}
+.btn{padding:11px 16px;border:none;border-radius:8px;font-size:14px;font-weight:500;touch-action:manipulation;cursor:pointer;}
+.btn-primary{background:#2563eb;color:#fff;}
+.btn-success{background:#059669;color:#fff;}
+.btn-warning{background:#d97706;color:#fff;}
+.btn-danger{background:#dc2626;color:#fff;}
+.btn-purple{background:#7c3aed;color:#fff;}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+.tabs{display:flex;gap:8px;margin-bottom:12px;}
+.tab{padding:9px 14px;border-radius:8px;background:#e2e8f0;cursor:pointer;font-size:14px;touch-action:manipulation;}
+.tab.active{background:#2563eb;color:#fff;}
+.stat-box{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center;margin-top:10px;}
+.stat-item{padding:12px;border-radius:10px;background:#eff6ff;}
+.stat-num{font-size:22px;font-weight:bold;color:#2563eb;margin-top:4px;}
+.filter-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
+.filter-bar input,.filter-bar select{flex:1;min-width:120px;}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+table{min-width:880px;width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;}
+th,td{border:1px solid #e5e7eb;padding:9px 8px;text-align:left;}
+th{background:#f1f5f9;font-weight:600;}
+.tr-buy{background:#f0fdf4;}
+.tr-throw{background:#fff1f2;}
+.tr-expire{background:#fee2e2 !important;}
+.action-cell{white-space:nowrap;}
+.action-cell button{display:block;width:100%;padding:10px 6px;margin-bottom:6px;border:none;border-radius:6px;font-size:12px;color:#fff;touch-action:manipulation;cursor:pointer;min-height:38px;}
+.btn-edit-row{background:#f59e0b;}
+.btn-del-row{background:#ef4444;}
+.chart-wrap{height:300px;margin-top:10px;}
+.category-rank{margin-top:10px;font-size:14px;line-height:1.8;}
+.file-input{display:none;}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>📦 物品购入&丢弃记录</h2>
+
+<div class="tabs">
+<div class="tab active" data-tab="month" onclick="switchTab('month')">月度统计</div>
+<div class="tab" data-tab="year" onclick="switchTab('year')">年度统计&图表</div>
+</div>
+
+<!-- 月度统计 -->
+<div class="card" id="panelMonth">
+<h3>📊 月度汇总</h3>
+<input type="month" id="monthSelect" onchange="renderAll()">
+<div class="stat-box">
+<div class="stat-item"><div>购入总数</div><div class="stat-num" id="buyCount">0</div></div>
+<div class="stat-item"><div>丢弃总数</div><div class="stat-num" id="throwCount">0</div></div>
+<div class="stat-item"><div>当月总花费</div><div class="stat-num" id="totalMoney">¥0.00</div></div>
+</div>
+</div>
+
+<!-- 年度统计 -->
+<div class="card" id="panelYear" style="display:none;">
+<h3>📈 年度花销分析</h3>
+<input type="number" id="yearSelect" min="2020" max="2099" onchange="renderAll()">
+<div class="stat-box">
+<div class="stat-item"><div>年度总支出</div><div class="stat-num" id="yearTotal">¥0.00</div></div>
+<div class="stat-item"><div>年度购入笔数</div><div class="stat-num" id="yearBuyCnt">0</div></div>
+<div class="stat-item"><div>年度丢弃笔数</div><div class="stat-num" id="yearThrowCnt">0</div></div>
+</div>
+<div class="chart-wrap"><canvas id="monthChart"></canvas></div>
+<div class="category-rank"><strong>分类消费排行：</strong><span id="categoryList"></span></div>
+</div>
+
+<!-- 录入表单 -->
+<div class="card">
+<h3 id="formTitle">➕ 新增记录</h3>
+<div class="form-row">
+<div><label>日期</label><input type="date" id="recordDate"></div>
+<div><label>操作类型</label><select id="operateType"><option value="购入">购入</option><option value="丢弃">丢弃</option></select></div>
+<div><label>物品分类</label><input placeholder="食品/日用品/服饰等" id="itemType"></div>
+</div>
+<div class="form-row">
+<div><label>物品名称</label><input placeholder="填写物品名称" id="itemName"></div>
+<div><label>数量</label><input type="number" min="1" value="1" id="itemNum"></div>
+<div><label>购入单价(元)</label><input type="number" step="0.01" placeholder="0.00" id="price"></div>
+</div>
+<div class="form-row">
+<div><label>到期时间（选填）</label><input type="date" id="expireDate"></div>
+<div><label>丢弃原因（丢弃时填）</label><input placeholder="过期/损坏/闲置" id="throwReason"></div>
+<div><label>备注</label><input placeholder="补充说明" id="remark"></div>
+</div>
+<input type="hidden" id="editIndex" value="-1">
+<div class="btn-group">
+<button class="btn btn-primary" onclick="saveRecord()">💾 保存记录</button>
+<button class="btn btn-success" onclick="exportCSV()">📤 导出CSV</button>
+<button class="btn btn-purple" onclick="document.getElementById('fileInput').click()">📥 导入CSV</button>
+<input type="file" id="fileInput" class="file-input" accept=".csv">
+</div>
+</div>
+
+<!-- 记录列表 -->
+<div class="card">
+<h3>📋 全部记录</h3>
+<div class="filter-bar">
+<input placeholder="搜索物品名称/分类" id="searchInput" oninput="renderTable()">
+<select id="filterCategory" onchange="renderTable()"><option value="">全部分类</option></select>
+</div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>日期</th><th>操作</th><th>分类</th><th>物品名称</th><th>数量</th><th>单价</th>
+<th>到期时间</th><th>丢弃原因</th><th>备注</th><th>操作</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+</div>
+</div>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem('itemRecord')) || [];
+let chartObj = null;
+const now = new Date();
+const curMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+const curYear = now.getFullYear();
+
+document.getElementById('monthSelect').value = curMonth;
+document.getElementById('yearSelect').value = curYear;
+document.getElementById('recordDate').valueAsDate = now;
+document.getElementById('fileInput').addEventListener('change', importCSV);
+
+// Polyfill for Element.closest for very old webviews
+if (!Element.prototype.closest) {
+  Element.prototype.closest = function(sel) {
+    let el = this;
+    while (el) {
+      if (el.matches && el.matches(sel)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  };
+}
+
+// 切换标签
+function switchTab(mode){
+  document.getElementById('panelMonth').style.display = mode==='month'?'block':'none';
+  document.getElementById('panelYear').style.display = mode==='year'?'block':'none';
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelector(`.tab[data-tab="${mode}"]`).classList.add('active');
+  if(mode==='year') setTimeout(()=>renderAll(),50);
+  else renderAll();
+}
+
+// 刷新分类下拉选项
+function refreshCategoryOptions(){
+  const catSet = new Set();
+  data.forEach(r=>{ const c=(r.itemType||'未分类').trim()||'未分类'; catSet.add(c); });
+  const sel = document.getElementById('filterCategory');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部分类</option>';
+  [...catSet].sort().forEach(c=>{ sel.innerHTML += `<option value="${c}">${c}</option>`; });
+  sel.value = cur;
+}
+
+// 统一渲染
+function renderAll(){
+  refreshCategoryOptions();
+  renderTable();
+}
+
+// 渲染表格 + 统计
+function renderTable(){
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+  const keyword = document.getElementById('searchInput').value.toLowerCase();
+  const filterCat = document.getElementById('filterCategory').value;
+  const selMonth = document.getElementById('monthSelect').value;
+  const selYear = String(document.getElementById('yearSelect').value);
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  let buyCnt=0, throwCnt=0, sumMoney=0;
+  let yearTotal=0, yearBuy=0, yearThrow=0;
+  const monthCost = Array(12).fill(0);
+  const categoryMap = {};
+
+  data.forEach((row,idx)=>{
+    // 搜索过滤
+    if(keyword && !`${row.itemName||''}${row.itemType||''}`.toLowerCase().includes(keyword)) return;
+    // 分类过滤
+    if(filterCat && ((row.itemType||'未分类').trim()||'未分类') !== filterCat) return;
+
+    const tr = document.createElement('tr');
+    tr.className = row.operate==='购入' ? 'tr-buy' : 'tr-throw';
+    // 过期标红
+    if(row.expireDate){
+      const exp = new Date(row.expireDate); exp.setHours(0,0,0,0);
+      if(exp < today) tr.classList.add('tr-expire');
+    }
+
+    const cat = (row.itemType||'未分类').trim()||'未分类';
+
+    // Use safe DOM methods to avoid XSS
+    const fields = [
+      row.date || '',
+      row.operate || '',
+      cat,
+      row.itemName || '',
+      String(row.itemNum || 1),
+      row.price ? ('¥' + parseFloat(row.price).toFixed(2)) : '-',
+      row.expireDate || '-',
+      row.throwReason || '-',
+      row.remark || ''
+    ];
+
+    fields.forEach((value) => {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.appendChild(td);
+    });
+
+    // action cell (edit + delete)
+    const actionTd = document.createElement('td');
+    actionTd.className = 'action-cell';
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'btn-edit-row';
+    editBtn.dataset.idx = idx;
+    editBtn.textContent = '编辑';
+    actionTd.appendChild(editBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn-del-row';
+    delBtn.dataset.idx = idx;
+    delBtn.textContent = '删除';
+    actionTd.appendChild(delBtn);
+
+    tr.appendChild(actionTd);
+
+    tbody.appendChild(tr);
+
+    const num = Number(row.itemNum||1);
+    const price = Number(row.price||0);
+    const amount = num * price;
+    // 月度统计
+    if(row.date && row.date.startsWith(selMonth)){
+      if(row.operate==='购入'){ buyCnt++; sumMoney+=amount; }
+      else throwCnt++;
+    }
+    // 年度统计
+    if(row.date && row.date.startsWith(selYear)){
+      if(row.operate==='购入'){
+        yearBuy++; yearTotal+=amount;
+        const parts = row.date.split('-');
+        if(parts.length >= 2){
+          const m = parseInt(parts[1],10) - 1;
+          if(!Number.isNaN(m) && m >= 0 && m < 12) monthCost[m] += amount;
+        }
+        categoryMap[cat] = (categoryMap[cat]||0) + amount;
+      } else yearThrow++;
+    }
+  });
+
+  // 月度赋值
+  document.getElementById('buyCount').innerText = buyCnt;
+  document.getElementById('throwCount').innerText = throwCnt;
+  document.getElementById('totalMoney').innerText = '¥'+sumMoney.toFixed(2);
+  // 年度赋值
+  document.getElementById('yearTotal').innerText = '¥'+yearTotal.toFixed(2);
+  document.getElementById('yearBuyCnt').innerText = yearBuy;
+  document.getElementById('yearThrowCnt').innerText = yearThrow;
+
+  // 图表
+  drawChart(monthCost);
+  // 分类排行
+  const rank = Object.entries(categoryMap).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('categoryList').innerHTML =
+    rank.length ? rank.map(x=>`${x[0]} ¥${x[1].toFixed(2)}`).join(' ｜ ') : '暂无数据';
+}
+
+function drawChart(monthData){
+  const ctx = document.getElementById('monthChart');
+  if(!ctx) return;
+  if(chartObj) chartObj.destroy();
+  chartObj = new Chart(ctx,{
+    type:'bar',
+    data:{
+      labels:['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
+      datasets:[{label:'月度消费(元)',data:monthData,backgroundColor:'#2563eb',borderRadius:4}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}
+  });
+}
+
+// 保存记录（新增/编辑）
+function saveRecord(){
+  const editIdx = parseInt(document.getElementById('editIndex').value,10);
+  const record = {
+    date: document.getElementById('recordDate').value,
+    operate: document.getElementById('operateType').value,
+    itemType: document.getElementById('itemType').value.trim(),
+    itemName: document.getElementById('itemName').value.trim(),
+    itemNum: document.getElementById('itemNum').value,
+    price: document.getElementById('price').value,
+    expireDate: document.getElementById('expireDate').value,
+    throwReason: document.getElementById('throwReason').value.trim(),
+    remark: document.getElementById('remark').value.trim()
+  };
+  if(!record.date || !record.itemName){ alert('请填写日期和物品名称！'); return; }
+  if(editIdx >= 0){ data[editIdx] = record; }
+  else{ data.unshift(record); }
+  saveData();
+  clearForm();
+  renderAll();
+}
+
+// 编辑（填回表单）
+function editRecord(index){
+  const row = data[index];
+  document.getElementById('editIndex').value = index;
+  document.getElementById('formTitle').innerText = '✏️ 编辑记录';
+  document.getElementById('recordDate').value = row.date||'';
+  document.getElementById('operateType').value = row.operate||'购入';
+  document.getElementById('itemType').value = row.itemType||'';
+  document.getElementById('itemName').value = row.itemName||'';
+  document.getElementById('itemNum').value = row.itemNum||1;
+  document.getElementById('price').value = row.price||'';
+  document.getElementById('expireDate').value = row.expireDate||'';
+  document.getElementById('throwReason').value = row.throwReason||'';
+  document.getElementById('remark').value = row.remark||'';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// 删除
+function delRecord(index){
+  if(window.confirm('确定删除这条记录？')){
+    data.splice(index,1);
+    saveData();
+    renderAll();
+  }
+}
+
+// 清空表单
+function clearForm(){
+  document.getElementById('editIndex').value = -1;
+  document.getElementById('formTitle').innerText = '➕ 新增记录';
+  document.getElementById('itemType').value='';
+  document.getElementById('itemName').value='';
+  document.getElementById('itemNum').value=1;
+  document.getElementById('price').value='';
+  document.getElementById('expireDate').value='';
+  document.getElementById('throwReason').value='';
+  document.getElementById('remark').value='';
+}
+
+function saveData(){
+  localStorage.setItem('itemRecord', JSON.stringify(data));
+}
+
+// ========== 【修复重点】使用closest()兼容iPad所有webkit浏览器 ==========
+document.getElementById('tableBody').addEventListener('click', function(e){
+  // 向上查找最近的按钮，解决点击按钮内部失效
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const idx = Number(btn.dataset.idx);
+  if(isNaN(idx)) return;
+
+  if(btn.classList.contains('btn-del-row')){
+    delRecord(idx);
+  }else if(btn.classList.contains('btn-edit-row')){
+    editRecord(idx);
+  }
+});
+
+// 导出CSV
+function exportCSV(){
+  let csv = '日期,操作类型,物品分类,物品名称,数量,购入单价,到期时间,丢弃原因,备注\n';
+  data.forEach(r=>{
+    const row = [r.date,r.operate,r.itemType,r.itemName,r.itemNum||1,r.price,r.expireDate,r.throwReason,r.remark]
+      .map(v=>`"${(v==null?'':String(v)).replace(/"/g,'""')}"`).join(',');
+    csv += row + '\n';
+  });
+  const blob = new Blob(['\ufeff'+csv], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '物品记录.csv';
+  a.click();
+  // revoke URL after a short delay to allow download to start
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+
+// Robust CSV parser and import
+function parseCSVLines(text) {
+  const rows = [];
+  let cur = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '"') {
+      if (inQuotes && next === '"') { // escaped quote
+        field += '"';
+        i++; // skip next quote
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cur.push(field);
+      field = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && text[i + 1] === '\n') { i++; }
+      cur.push(field);
+      rows.push(cur);
+      cur = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || cur.length > 0) {
+    cur.push(field);
+    rows.push(cur);
+  }
+  return rows;
+}
+
+function importCSV(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    let text = ev.target.result;
+    // remove BOM
+    text = text.replace(/^\uFEFF/, '');
+    const rows = parseCSVLines(text);
+    if(rows.length === 0){ alert('未读取到有效数据，请使用本工具导出的CSV文件'); return; }
+
+    // Use header mapping
+    const header = rows[0].map(h => (h || '').replace(/^"|"$/g,'').trim());
+    const required = ['日期','操作类型','物品分类','物品名称','数量','购入单价','到期时间','丢弃原因','备注'];
+    const headerLower = header.map(h => h.toLowerCase());
+    const missing = required.filter(req => !headerLower.includes(req.toLowerCase()));
+
+    let parsedRecords = [];
+    if(missing.length === 0) {
+      const idx = name => headerLower.indexOf(name.toLowerCase());
+      for(let i = 1; i < rows.length; i++){
+        const r = rows[i];
+        if(r.length === 1 && r[0].trim() === '') continue; // skip empty line
+        parsedRecords.push({
+          date: (r[idx('日期')] || '').replace(/^"|"$/g,'').trim(),
+          operate: (r[idx('操作类型')] || '').replace(/^"|"$/g,'').trim(),
+          itemType: (r[idx('物品分类')] || '').replace(/^"|"$/g,'').trim(),
+          itemName: (r[idx('物品名称')] || '').replace(/^"|"$/g,'').trim(),
+          itemNum: (r[idx('数量')] || '').replace(/^"|"$/g,'').trim(),
+          price: (r[idx('购入单价')] || '').replace(/^"|"$/g,'').trim(),
+          expireDate: (r[idx('到期时间')] || '').replace(/^"|"$/g,'').trim(),
+          throwReason: (r[idx('丢弃原因')] || '').replace(/^"|"$/g,'').trim(),
+          remark: (r[idx('备注')] || '').replace(/^"|"$/g,'').trim()
+        });
+      }
+    } else {
+      for(let i = 1; i < rows.length; i++){
+        const r = rows[i];
+        if(r.length < 9) continue;
+        parsedRecords.push({
+          date: (r[0] || '').replace(/^"|"$/g,'').trim(),
+          operate: (r[1] || '').replace(/^"|"$/g,'').trim(),
+          itemType: (r[2] || '').replace(/^"|"$/g,'').trim(),
+          itemName: (r[3] || '').replace(/^"|"$/g,'').trim(),
+          itemNum: (r[4] || '').replace(/^"|"$/g,'').trim(),
+          price: (r[5] || '').replace(/^"|"$/g,'').trim(),
+          expireDate: (r[6] || '').replace(/^"|"$/g,'').trim(),
+          throwReason: (r[7] || '').replace(/^"|"$/g,'').trim(),
+          remark: (r[8] || '').replace(/^"|"$/g,'').trim()
+        });
+      }
+    }
+
+    if(parsedRecords.length === 0){ alert('未读取到有效数据，请使用本工具导出的CSV文件'); return; }
+
+    const mode = confirm(`读取到 ${parsedRecords.length} 条记录\n\n【确定】追加导入（保留现有数据）\n【取消】覆盖导入（清空现有数据）`);
+    data = mode ? data.concat(parsedRecords) : parsedRecords;
+    saveData();
+    renderAll();
+    alert('导入完成！');
+    document.getElementById('fileInput').value = '';
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+// 初始化
+renderAll();
+</script>
+</body>
+</html>
